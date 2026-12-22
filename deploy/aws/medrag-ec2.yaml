@@ -24,9 +24,10 @@ Parameters:
     Description: m7i-flex.large (2 vCPU, 8 GB) is free-tier eligible and fits the 4B model.
   VolumeSizeGiB:
     Type: Number
-    Default: 30
-    MinValue: 20
-    MaxValue: 30
+    Default: 40
+    MinValue: 30
+    MaxValue: 60
+    Description: Root disk. Docker images, the Qwen model and the index need ~25 GB at peak.
   LlmModel:
     Type: String
     Default: qwen3.5:4b
@@ -104,11 +105,23 @@ Resources:
           set -euxo pipefail
           exec > >(tee -a /var/log/medrag-bootstrap.log) 2>&1
 
-          # 4 GB swap: headroom for model loading on an 8 GB host
+          # 2 GB swap: headroom for model loading on an 8 GB host
           if [ ! -f /swapfile ]; then
-            fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+            fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
             echo '/swapfile none swap sw 0 0' >> /etc/fstab
           fi
+
+          # Docker daemon config, written before Docker starts:
+          #  - classic overlay2 image store (the containerd store keeps images twice on disk)
+          #  - capped container logs
+          mkdir -p /etc/docker
+          cat > /etc/docker/daemon.json <<'JSON'
+          {
+            "features": { "containerd-snapshotter": false },
+            "log-driver": "json-file",
+            "log-opts": { "max-size": "10m", "max-file": "3" }
+          }
+          JSON
 
           # Docker Engine + Compose plugin from Docker's apt repository
           apt-get update
@@ -132,8 +145,16 @@ Resources:
           fi
           chown -R ubuntu:ubuntu /opt/medrag
           docker compose up -d --build
-          # Build the knowledge base (download -> ingest -> embed -> Postgres). Idempotent.
-          docker compose run --rm jobs refresh
+          # Free the build cache (several GB) now that the images exist.
+          docker builder prune -af
+          df -h /
+          # Build the knowledge base (download -> ingest -> embed -> Postgres). Idempotent, so retry.
+          for attempt in 1 2 3; do
+            docker compose run --rm jobs refresh && break
+            echo "refresh attempt $attempt failed"; sleep 30
+          done
+          df -h /
+          docker system df
           echo "MedRAG bootstrap complete"
 
   # ------------------------------------------------------------------ cost guardrails
