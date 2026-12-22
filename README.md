@@ -94,7 +94,7 @@ auto-stop and a budget alert are part of the template.
 3. **Find your public IP** (e.g. search "what is my ip"); you will enter it as `x.x.x.x/32`.
 4. In the AWS Console, open **CloudFormation → Create stack → Upload a template file** and choose
    `deploy/aws/medrag-ec2.yaml`. Fill in `AllowedCidr` and `BudgetEmail` (`RepoUrl` defaults to
-   `https://github.com/Priyanshu-Bhattacharjee-Professional/medrag.git`).
+   `https://github.com/Priyanshu-Bhattacharjee-Professional/Medical-RAG---Project-1.git`).
 5. Wait for the first boot (~15–25 min: Docker images, model download, ingestion and embedding).
    The stack's **Outputs** tab shows the UI URL and a browser-shell link (SSM Session Manager).
 6. Stop the instance when you're done (EC2 → Instance state → Stop); it also stops itself nightly.

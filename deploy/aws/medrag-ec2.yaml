@@ -7,7 +7,7 @@ Description: >
 Parameters:
   RepoUrl:
     Type: String
-    Default: https://github.com/Priyanshu-Bhattacharjee-Professional/medrag.git
+    Default: https://github.com/Priyanshu-Bhattacharjee-Professional/Medical-RAG---Project-1.git
     Description: Public Git URL of the MedRAG repository to deploy.
   RepoRef:
     Type: String
