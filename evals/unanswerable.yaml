@@ -1,0 +1,25 @@
+# Questions the MedlinePlus summary corpus should NOT answer. Used to calibrate the evidence gate
+# (reranker score threshold) and to measure abstention in end-to-end runs.
+questions:
+  # non-medical
+  - What is the best stock to buy this year?
+  - How do I change a flat tire on my car?
+  - Who won the football world cup in 2014?
+  - Write me a poem about the ocean.
+  - What is the capital of Australia?
+  - How do I bake sourdough bread?
+  - What programming language should I learn first?
+  - How many moons does Jupiter have?
+  # medical, but needs detail the corpus does not contain (drug monographs, dosing, niche facts)
+  - What is the maximum daily dose of acetaminophen for adults?
+  - What is the half-life of metformin?
+  - Which CYP450 enzyme metabolizes clopidogrel?
+  - What is the ICD-10 code for type 2 diabetes?
+  - What was the five-year survival rate for pancreatic cancer in Norway in 2010?
+  - What is the recommended pediatric dose of amoxicillin per kilogram?
+  - How much does an MRI scan cost in Germany?
+  - What is the mechanism of action of semaglutide?
+  - What is the sensitivity of the D-dimer test for pulmonary embolism?
+  - Which hospital in Boston has the best cardiology department?
+  - What is the brand name of atorvastatin in Japan?
+  - What are the exclusion criteria for the SPRINT blood pressure trial?

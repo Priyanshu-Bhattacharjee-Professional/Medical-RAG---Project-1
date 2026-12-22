@@ -1,0 +1,108 @@
+# MedRAG stack. Sized for one 8 GB host (AWS EC2 m7i-flex.large, free-tier eligible).
+#
+#   docker compose up -d                       # db, ollama (+ model pull), api, ui
+#   docker compose run --rm jobs refresh       # download -> ingest -> index (idempotent)
+#   docker compose run --rm jobs eval retrieval
+#
+# Only the UI is published on the host; the API, Postgres and Ollama stay on the internal network.
+
+name: medrag
+
+x-medrag-env: &medrag-env
+  MEDRAG_DATABASE_URL: postgresql://medrag:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/medrag
+  MEDRAG_OLLAMA_URL: http://ollama:11434
+  MEDRAG_LLM_MODEL: ${MEDRAG_LLM_MODEL:-qwen3.5:4b}
+  MEDRAG_JUDGE_MODEL: ${MEDRAG_JUDGE_MODEL:-qwen3.5:4b}
+  MEDRAG_LOG_LEVEL: ${MEDRAG_LOG_LEVEL:-INFO}
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: medrag
+      POSTGRES_USER: medrag
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U medrag -d medrag"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits: { memory: 1g }
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama:/root/.ollama
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+    deploy:
+      resources:
+        limits: { memory: 5g }
+    restart: unless-stopped
+
+  # One-shot: make sure the configured model is present (no-op once downloaded).
+  ollama-pull:
+    image: ollama/ollama:latest
+    depends_on:
+      ollama: { condition: service_healthy }
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["ollama", "pull", "${MEDRAG_LLM_MODEL:-qwen3.5:4b}"]
+    restart: "no"
+
+  api:
+    build: .
+    image: medrag-api:local
+    environment: *medrag-env
+    volumes:
+      - data:/data
+    depends_on:
+      db: { condition: service_healthy }
+      ollama: { condition: service_healthy }
+    deploy:
+      resources:
+        limits: { memory: 2g }
+    restart: unless-stopped
+
+  ui:
+    build: ./ui
+    image: medrag-ui:local
+    environment:
+      MEDRAG_API_URL: http://api:8000
+    ports:
+      - "${UI_PORT:-8501}:8501"
+    depends_on:
+      - api
+    deploy:
+      resources:
+        limits: { memory: 512m }
+    restart: unless-stopped
+
+  # Batch jobs (ingestion, evaluation). Not started by `up`; use `docker compose run --rm jobs ...`.
+  jobs:
+    image: medrag-api:local
+    profiles: ["jobs"]
+    entrypoint: ["medrag"]
+    environment: *medrag-env
+    volumes:
+      - data:/data
+      - ./reports:/app/reports
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  ollama:
+  data:

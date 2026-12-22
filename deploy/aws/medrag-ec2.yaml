@@ -1,0 +1,205 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  MedRAG on a single free-tier-eligible EC2 instance running Docker Compose
+  (Postgres + pgvector, Ollama, FastAPI, Streamlit). No SSH: shell access via SSM Session Manager.
+  Cost guardrails: nightly auto-stop and an AWS Budgets email alert.
+
+Parameters:
+  RepoUrl:
+    Type: String
+    Default: https://github.com/Priyanshu-Bhattacharjee-Professional/medrag.git
+    Description: Public Git URL of the MedRAG repository to deploy.
+  RepoRef:
+    Type: String
+    Default: main
+  AllowedCidr:
+    Type: String
+    Description: Your public IP in CIDR form (e.g. 203.0.113.7/32). Only this address can reach the UI.
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+  InstanceType:
+    Type: String
+    Default: m7i-flex.large
+    AllowedValues: [m7i-flex.large, c7i-flex.large, t3.small]
+    Description: m7i-flex.large (2 vCPU, 8 GB) is free-tier eligible and fits the 4B model.
+  VolumeSizeGiB:
+    Type: Number
+    Default: 30
+    MinValue: 20
+    MaxValue: 30
+  LlmModel:
+    Type: String
+    Default: qwen3.5:4b
+  AutoStopCron:
+    Type: String
+    Default: cron(0 23 * * ? *)
+    Description: When to stop the instance every day (saves free-tier credits). Start it again from the console.
+  AutoStopTimezone:
+    Type: String
+    Default: Europe/Berlin
+  BudgetEmail:
+    Type: String
+    Description: Email address for the spend alert.
+  MonthlyBudgetUsd:
+    Type: Number
+    Default: 10
+
+Resources:
+  # ------------------------------------------------------------------ network / access
+  UiSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: MedRAG UI (Streamlit) from one address only. No SSH; use SSM Session Manager.
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 8501
+          ToPort: 8501
+          CidrIp: !Ref AllowedCidr
+          Description: Streamlit UI
+
+  InstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+        - arn:aws:iam::aws:policy/CloudWatchAgentServerPolicy
+
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref InstanceRole]
+
+  # ------------------------------------------------------------------ compute
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        MetadataOptions:
+          HttpTokens: required # IMDSv2 only
+          HttpPutResponseHopLimit: 2
+        BlockDeviceMappings:
+          - DeviceName: /dev/sda1
+            Ebs:
+              VolumeSize: !Ref VolumeSizeGiB
+              VolumeType: gp3
+              Encrypted: true
+              DeleteOnTermination: true
+
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: "{{resolve:ssm:/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id}}"
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      SecurityGroupIds: [!GetAtt UiSecurityGroup.GroupId]
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: !GetAtt LaunchTemplate.LatestVersionNumber
+      Tags:
+        - { Key: Name, Value: medrag }
+        - { Key: Project, Value: medrag }
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euxo pipefail
+          exec > >(tee -a /var/log/medrag-bootstrap.log) 2>&1
+
+          # 4 GB swap: headroom for model loading on an 8 GB host
+          if [ ! -f /swapfile ]; then
+            fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+            echo '/swapfile none swap sw 0 0' >> /etc/fstab
+          fi
+
+          # Docker Engine + Compose plugin from Docker's apt repository
+          apt-get update
+          apt-get install -y ca-certificates curl git openssl
+          install -m 0755 -d /etc/apt/keyrings
+          curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo $VERSION_CODENAME) stable" > /etc/apt/sources.list.d/docker.list
+          apt-get update
+          apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+          systemctl enable --now docker
+          usermod -aG docker ubuntu
+
+          # Application
+          if [ ! -d /opt/medrag ]; then
+            git clone --branch ${RepoRef} ${RepoUrl} /opt/medrag
+          fi
+          cd /opt/medrag
+          if [ ! -f .env ]; then
+            umask 077
+            printf 'POSTGRES_PASSWORD=%s\nMEDRAG_LLM_MODEL=${LlmModel}\nMEDRAG_JUDGE_MODEL=${LlmModel}\nUI_PORT=8501\n' "$(openssl rand -hex 24)" > .env
+          fi
+          chown -R ubuntu:ubuntu /opt/medrag
+          docker compose up -d --build
+          # Build the knowledge base (download -> ingest -> embed -> Postgres). Idempotent.
+          docker compose run --rm jobs refresh
+          echo "MedRAG bootstrap complete"
+
+  # ------------------------------------------------------------------ cost guardrails
+  StopSchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: scheduler.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: stop-medrag-instance
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: ec2:StopInstances
+                Resource: !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Instance}
+
+  NightlyStop:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Description: Stop the MedRAG instance every night to conserve free-tier credits.
+      ScheduleExpression: !Ref AutoStopCron
+      ScheduleExpressionTimezone: !Ref AutoStopTimezone
+      FlexibleTimeWindow: { Mode: "OFF" }
+      Target:
+        Arn: arn:aws:scheduler:::aws-sdk:ec2:stopInstances
+        RoleArn: !GetAtt StopSchedulerRole.Arn
+        Input: !Sub '{"InstanceIds": ["${Instance}"]}'
+
+  SpendAlert:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: medrag-monthly
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: !Ref MonthlyBudgetUsd, Unit: USD }
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 50
+            ThresholdType: PERCENTAGE
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref BudgetEmail }]
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref BudgetEmail }]
+
+Outputs:
+  UiUrl:
+    Description: Streamlit UI (reachable from AllowedCidr only). The first boot takes ~15-25 minutes.
+    Value: !Sub http://${Instance.PublicDnsName}:8501
+  InstanceId:
+    Value: !Ref Instance
+  ShellAccess:
+    Description: Open a browser shell on the instance (no SSH keys needed).
+    Value: !Sub https://${AWS::Region}.console.aws.amazon.com/systems-manager/session-manager/${Instance}?region=${AWS::Region}
