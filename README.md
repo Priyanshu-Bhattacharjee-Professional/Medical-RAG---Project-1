@@ -85,15 +85,16 @@ calibration (20% of unanswerable questions passed at 0.10).
 
 AWS's free plan gives new accounts up to $200 in credits for up to 6 months and never charges on the
 free plan. One `m7i-flex.large` (2 vCPU, 8 GB, free-tier eligible) runs the whole stack. A nightly
-auto-stop and a budget alert are part of the template.
+auto-stop is part of the template; the Free plan itself has a spend limit, so nothing is ever billed.
 
 1. **Create the AWS account** at <https://aws.amazon.com/free> and choose the **Free plan**.
-   Turn on MFA for the root user right away (IAM → Security credentials). For daily work, create an
-   admin user in IAM Identity Center and sign in with that instead of root.
+   New (2026) accounts are AWS Builder ID "project" accounts limited to one Region: deploy in the
+   Region the console opens in. Turn on MFA on the Builder ID (Profile → Security), and on GitHub if
+   you sign in with GitHub. Do **not** "activate advanced features"; it ends the free spend limit.
 2. **Publish this repository** on GitHub (public), so the instance can clone it.
 3. **Find your public IP** (e.g. search "what is my ip"); you will enter it as `x.x.x.x/32`.
 4. In the AWS Console, open **CloudFormation → Create stack → Upload a template file** and choose
-   `deploy/aws/medrag-ec2.yaml`. Fill in `AllowedCidr` and `BudgetEmail` (`RepoUrl` defaults to
+   `deploy/aws/medrag-ec2.yaml`. Fill in `AllowedCidr` (`RepoUrl` defaults to
    `https://github.com/Priyanshu-Bhattacharjee-Professional/Medical-RAG---Project-1.git`).
 5. Wait for the first boot (~15–25 min: Docker images, model download, ingestion and embedding).
    The stack's **Outputs** tab shows the UI URL and a browser-shell link (SSM Session Manager).

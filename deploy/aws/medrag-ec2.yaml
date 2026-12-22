@@ -2,7 +2,8 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: >
   MedRAG on a single free-tier-eligible EC2 instance running Docker Compose
   (Postgres + pgvector, Ollama, FastAPI, Streamlit). No SSH: shell access via SSM Session Manager.
-  Cost guardrails: nightly auto-stop and an AWS Budgets email alert.
+  Cost guardrail: nightly auto-stop. (No AWS Budgets resource: Free-plan project accounts
+  do not support it and already have a built-in spend limit.)
 
 Parameters:
   RepoUrl:
@@ -36,12 +37,6 @@ Parameters:
   AutoStopTimezone:
     Type: String
     Default: Europe/Berlin
-  BudgetEmail:
-    Type: String
-    Description: Email address for the spend alert.
-  MonthlyBudgetUsd:
-    Type: Number
-    Default: 10
 
 Resources:
   # ------------------------------------------------------------------ network / access
@@ -171,28 +166,6 @@ Resources:
         Arn: arn:aws:scheduler:::aws-sdk:ec2:stopInstances
         RoleArn: !GetAtt StopSchedulerRole.Arn
         Input: !Sub '{"InstanceIds": ["${Instance}"]}'
-
-  SpendAlert:
-    Type: AWS::Budgets::Budget
-    Properties:
-      Budget:
-        BudgetName: medrag-monthly
-        BudgetType: COST
-        TimeUnit: MONTHLY
-        BudgetLimit: { Amount: !Ref MonthlyBudgetUsd, Unit: USD }
-      NotificationsWithSubscribers:
-        - Notification:
-            NotificationType: ACTUAL
-            ComparisonOperator: GREATER_THAN
-            Threshold: 50
-            ThresholdType: PERCENTAGE
-          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref BudgetEmail }]
-        - Notification:
-            NotificationType: FORECASTED
-            ComparisonOperator: GREATER_THAN
-            Threshold: 100
-            ThresholdType: PERCENTAGE
-          Subscribers: [{ SubscriptionType: EMAIL, Address: !Ref BudgetEmail }]
 
 Outputs:
   UiUrl:
