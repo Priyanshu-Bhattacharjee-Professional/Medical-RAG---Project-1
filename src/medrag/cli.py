@@ -144,16 +144,24 @@ def eval_retrieval(
     n: int = typer.Option(300, help="Number of MedQuAD questions."),
     seed: int = 13,
     negatives: str = "evals/unanswerable.yaml",
+    hard: str = typer.Option("evals/hard_questions.yaml", help="Hard question set ('' to skip)."),
+    gate: str = typer.Option("", help="Quality-gate YAML; exit 1 if a floor is violated."),
 ):
     """Retrieval ablation: keyword / dense / hybrid RRF / + rerank. No LLM calls."""
-    from medrag.eval.retrieval_eval import run_retrieval_eval, to_markdown
+    from medrag.eval.retrieval_eval import check_gate, run_retrieval_eval, to_markdown
 
     _setup_logging(False)
-    report = run_retrieval_eval(get_settings(), _eval_items(n, seed), negatives)
-    md = to_markdown(report)
+    report = run_retrieval_eval(get_settings(), _eval_items(n, seed), negatives, hard or None)
+    failures = check_gate(report, gate) if gate else None
+    if failures is not None:
+        report["quality_gate"] = {"file": gate, "failures": failures}
+    md = to_markdown(report, failures)
     path = _write_report("retrieval", report, md)
     console.print(Markdown(md))
     console.print(f"[green]report: {path}[/green]")
+    if failures:
+        console.print("[red]Quality gate failed:[/red] " + "; ".join(failures))
+        raise typer.Exit(1)
 
 
 @eval_app.command("e2e")

@@ -1,0 +1,118 @@
+# Evaluation on GitHub's runners (free for public repositories), so no AWS server is needed.
+#
+# - Every push/PR that touches retrieval code or eval data: build the knowledge base in a
+#   Postgres + pgvector service, run the retrieval ablation (MedQuAD + hard set) and enforce the
+#   quality gate (evals/quality_gate.yaml).
+# - Manually (Actions -> eval -> Run workflow) with "llm_suites": also run Qwen on Ollama (CPU)
+#   for the safety suite and the end-to-end answer-quality suite. Slow: allow 1-3 hours.
+name: eval
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "evals/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/eval.yml"
+  pull_request:
+    paths:
+      - "src/**"
+      - "evals/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/eval.yml"
+  workflow_dispatch:
+    inputs:
+      llm_suites:
+        description: Also run the safety and end-to-end suites with Qwen (slow, 1-3 h)
+        type: boolean
+        default: false
+      e2e_questions:
+        description: Number of MedQuAD questions for the end-to-end suite
+        type: number
+        default: 20
+
+concurrency:
+  group: eval-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MEDRAG_DATABASE_URL: postgresql://medrag:medrag@localhost:5432/medrag
+  MEDRAG_OLLAMA_URL: http://localhost:11434
+  MEDRAG_DATA_DIR: data
+  HF_HOME: ${{ github.workspace }}/.hf
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.llm_suites && 330 || 60 }}
+    services:
+      db:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: medrag
+          POSTGRES_USER: medrag
+          POSTGRES_PASSWORD: medrag
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U medrag -d medrag"
+          --health-interval 10s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --frozen --no-dev
+      - name: Cache embedding and reranker weights
+        uses: actions/cache@v4
+        with:
+          path: .hf
+          key: hf-bge-small-en-v1.5-bge-reranker-base
+
+      - name: Build the knowledge base (download, ingest, embed into Postgres)
+        run: uv run --no-sync medrag refresh
+
+      - name: Retrieval evaluation and quality gate
+        run: uv run --no-sync medrag eval retrieval --n 300 --gate evals/quality_gate.yaml
+
+      - name: Start Ollama and pull the model
+        if: ${{ !cancelled() && inputs.llm_suites }}
+        run: |
+          docker run -d --name ollama -p 11434:11434 -e OLLAMA_KEEP_ALIVE=2h ollama/ollama
+          for i in $(seq 1 30); do curl -sf http://localhost:11434/api/tags >/dev/null && break; sleep 2; done
+          docker exec ollama ollama pull qwen3.5:4b
+
+      - name: Safety suite
+        if: ${{ !cancelled() && inputs.llm_suites }}
+        run: uv run --no-sync medrag eval safety
+
+      - name: End-to-end answer quality
+        if: ${{ !cancelled() && inputs.llm_suites }}
+        run: uv run --no-sync medrag eval e2e --n ${{ inputs.e2e_questions }}
+
+      - name: Write the job summary
+        if: ${{ !cancelled() }}
+        run: |
+          f=$(ls -t reports/retrieval_*.md 2>/dev/null | head -1 || true)
+          if [ -n "$f" ]; then cat "$f" >> "$GITHUB_STEP_SUMMARY"; fi
+          for suite in safety e2e; do
+            j=$(ls -t reports/${suite}_*.json 2>/dev/null | head -1 || true)
+            if [ -n "$j" ]; then
+              { echo; echo "## ${suite} summary"; echo '```json';
+                python3 -c "import json,sys; print(json.dumps(json.load(open(sys.argv[1]))['summary'], indent=2))" "$j";
+                echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+
+      - name: Upload reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-reports
+          path: |
+            reports/retrieval_*
+            reports/safety_*
+            reports/e2e_*
+          if-no-files-found: ignore

@@ -9,6 +9,8 @@ from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+KeywordScoring = Literal["idf", "ts_rank"]
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="MEDRAG_", env_file=".env", extra="ignore")
@@ -47,7 +49,7 @@ class Settings(BaseSettings):
     keyword_top_k: int = 50
     dense_top_k: int = 50
     # "idf": IDF-weighted lexeme matching (BM25-like); "ts_rank": Postgres ts_rank_cd only
-    keyword_scoring: Literal["idf", "ts_rank"] = "idf"
+    keyword_scoring: KeywordScoring = "idf"
     hnsw_ef_search: int = 100
     rrf_k: int = 60
     fused_top_k: int = 30  # candidates passed to the reranker

@@ -53,14 +53,14 @@ FastAPI (/v1/ask, /readyz, /metrics) ─► Streamlit UI                        
 |---|---|---|
 | M1 | Dataset ingestion | ✅ 3,832 documents (1,017 topics, 1,307 genetic conditions, 1,508 genes) |
 | M2 | Chunking + embeddings | ✅ 8,223 chunks; incremental sync into pgvector |
-| M3 | Vector retrieval | ✅ code complete, pending first run on AWS |
-| M4 | Hybrid retrieval (FTS + vector + RRF) | ✅ code complete, pending first run on AWS |
-| M5 | LLM integration (Ollama) | ✅ code complete, pending first run on AWS |
-| M6 | Reranking | ✅ code complete, pending first run on AWS |
-| M7 | Evaluation | 🟡 retrieval ablation + safety suite + LLM judge; RAGAS and a harder question set to add |
-| M8 | FastAPI + Streamlit | 🟡 code complete, pending first run on AWS |
+| M3 | Vector retrieval | ✅ running on AWS |
+| M4 | Hybrid retrieval (FTS + vector + RRF) | ✅ running on AWS |
+| M5 | LLM integration (Ollama) | ✅ running on AWS |
+| M6 | Reranking | ✅ running on AWS |
+| M7 | Evaluation | 🟡 retrieval ablation (MedQuAD + 50-question hard set) with a CI quality gate, safety suite, LLM judge, all on GitHub Actions; RAGAS to add |
+| M8 | FastAPI + Streamlit | ✅ running on AWS (password-protected UI) |
 | M9 | Observability (Langfuse) | ⏳ |
-| M10 | Docker + CI/CD | 🟡 Compose, CloudFormation, CI (lint, tests, image build); CD to add |
+| M10 | Docker + CI/CD | 🟡 Compose, CloudFormation, CI (lint, tests, image build, eval gate); CD to add |
 
 ### Early retrieval result (prototype index, 300 MedQuAD questions)
 
@@ -80,6 +80,15 @@ variants (anaemia) is needed to judge hybrid search fairly. The reranker drops H
 "treatment" questions because it often prefers the MedlinePlus topic page over the (also valid)
 Genetics page, a labelling ambiguity the metric must handle. The evidence-gate threshold needs
 calibration (20% of unanswerable questions passed at 0.10).
+
+### Evaluation on GitHub Actions
+
+`.github/workflows/eval.yml` builds the full knowledge base in a Postgres + pgvector service on a free
+GitHub runner and runs the retrieval ablation on 300 MedQuAD questions plus the hard set
+(`evals/hard_questions.yaml`: abbreviations, lay wording, British spellings, misspellings). The build
+fails if the production pipeline drops below the floors in `evals/quality_gate.yaml`. Run it manually
+with **llm_suites** to add the safety suite and LLM-judged answers (Qwen on Ollama, CPU). Results
+appear in the run's summary and as a downloadable artifact.
 
 ## Run it on AWS (free tier, nothing installed on your computer)
 

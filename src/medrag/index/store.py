@@ -275,8 +275,11 @@ class PgStore:
             ).fetchall()
         return [(r[0], float(r[1])) for r in rows]
 
-    def keyword_search(self, query: str, k: int) -> list[tuple[str, float]]:
-        sql = _KEYWORD_IDF_SQL if self.s.keyword_scoring == "idf" else _KEYWORD_TSRANK_SQL
+    def keyword_search(
+        self, query: str, k: int, scoring: str | None = None
+    ) -> list[tuple[str, float]]:
+        scoring = scoring or self.s.keyword_scoring
+        sql = _KEYWORD_IDF_SQL if scoring == "idf" else _KEYWORD_TSRANK_SQL
         with self.pool.connection() as conn:
             rows = conn.execute(sql, {"q": query, "k": k}).fetchall()
         return [(r[0], float(r[1])) for r in rows]

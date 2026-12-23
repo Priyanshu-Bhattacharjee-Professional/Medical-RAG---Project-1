@@ -1,0 +1,8 @@
+# Minimum retrieval quality for the production pipeline (hybrid RRF + rerank).
+# CI fails when a metric drops below its floor. Raise the floors as the system improves;
+# lower one only with a written reason in the commit message.
+medquad:
+  hit@5: 0.95
+  mrr@10: 0.85
+hard:
+  hit@5: 0.75

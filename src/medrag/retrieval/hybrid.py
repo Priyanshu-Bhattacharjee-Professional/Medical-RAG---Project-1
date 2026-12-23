@@ -13,7 +13,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Literal
 
-from medrag.config import Settings
+from medrag.config import KeywordScoring, Settings
 from medrag.index.models import Embedder, Reranker
 from medrag.index.store import PgStore
 from medrag.models import RetrievedPassage
@@ -90,6 +90,7 @@ class HybridRetriever:
         rerank: bool = True,
         top_k: int | None = None,
         diversify_docs: bool = True,
+        keyword_scoring: KeywordScoring | None = None,
     ) -> RetrievalResult:
         """Retrieve passages for one user question.
 
@@ -107,7 +108,9 @@ class HybridRetriever:
         if mode in ("keyword", "hybrid"):
             t = time.perf_counter()
             for q in queries:
-                hits = [cid for cid, _ in self.store.keyword_search(q, s.keyword_top_k)]
+                hits = [
+                    cid for cid, _ in self.store.keyword_search(q, s.keyword_top_k, keyword_scoring)
+                ]
                 rankings.append(hits)
                 for r, cid in enumerate(hits, 1):
                     kw_ranks[cid] = min(r, kw_ranks.get(cid, r))

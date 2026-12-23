@@ -1,0 +1,165 @@
+# Hard retrieval set: how real people ask, not how MedQuAD's templates ask.
+#
+# MedQuAD questions reuse the page title ("What is (are) Cystic fibrosis?"), which flatters dense
+# search. These use abbreviations, lay terms, British spellings and common misspellings. Each
+# question lists every MedlinePlus page that fully answers it (a hit on any of them counts).
+#
+# tags: abbreviation | lay | british | misspelling
+questions:
+  # --- abbreviations -------------------------------------------------------------------------
+  - q: What is HbA1c?
+    gold: [https://medlineplus.gov/a1c.html]
+    tag: abbreviation
+  - q: What does COPD do to your lungs?
+    gold: [https://medlineplus.gov/copd.html]
+    tag: abbreviation
+  - q: Is GERD the same as heartburn?
+    gold: [https://medlineplus.gov/gerd.html, https://medlineplus.gov/heartburn.html]
+    tag: abbreviation
+  - q: What causes AFib?
+    gold: [https://medlineplus.gov/atrialfibrillation.html]
+    tag: abbreviation
+  - q: What is a DVT?
+    gold: [https://medlineplus.gov/deepveinthrombosis.html]
+    tag: abbreviation
+  - q: What are the signs of PCOS?
+    gold: [https://medlineplus.gov/polycysticovarysyndrome.html]
+    tag: abbreviation
+  - q: How do people catch HPV?
+    gold: [https://medlineplus.gov/hpv.html]
+    tag: abbreviation
+  - q: What foods make IBS worse?
+    gold: [https://medlineplus.gov/irritablebowelsyndrome.html]
+    tag: abbreviation
+  - q: Is TB contagious?
+    gold: [https://medlineplus.gov/tuberculosis.html]
+    tag: abbreviation
+  - q: What is PKU in newborns?
+    gold: [https://medlineplus.gov/phenylketonuria.html]
+    tag: abbreviation
+  - q: What is a TIA?
+    gold: [https://medlineplus.gov/transientischemicattack.html]
+    tag: abbreviation
+  - q: What are the stages of CKD?
+    gold: [https://medlineplus.gov/chronickidneydisease.html]
+    tag: abbreviation
+  - q: What does ADHD look like in children?
+    gold: [https://medlineplus.gov/attentiondeficithyperactivitydisorder.html]
+    tag: abbreviation
+  - q: What is a UTI?
+    gold: [https://medlineplus.gov/urinarytractinfections.html]
+    tag: abbreviation
+
+  # --- lay wording ---------------------------------------------------------------------------
+  - q: Which blood test shows my average sugar level over the last three months?
+    gold: [https://medlineplus.gov/a1c.html]
+    tag: lay
+  - q: What is the kissing disease?
+    gold: [https://medlineplus.gov/infectiousmononucleosis.html]
+    tag: lay
+  - q: Why do I keep hearing ringing in my ears?
+    gold: [https://medlineplus.gov/tinnitus.html]
+    tag: lay
+  - q: What makes bones brittle and easy to break as you get older?
+    gold: [https://medlineplus.gov/osteoporosis.html]
+    tag: lay
+  - q: Can an underactive thyroid make you tired all the time?
+    gold: [https://medlineplus.gov/hypothyroidism.html]
+    tag: lay
+  - q: What is a chest cold?
+    gold: [https://medlineplus.gov/acutebronchitis.html]
+    tag: lay
+  - q: How do you get rid of piles?
+    gold: [https://medlineplus.gov/hemorrhoids.html]
+    tag: lay
+  - q: What causes fever blisters on the lip?
+    gold: [https://medlineplus.gov/coldsores.html]
+    tag: lay
+  - q: What is lockjaw?
+    gold: [https://medlineplus.gov/tetanus.html]
+    tag: lay
+  - q: What is a mini stroke?
+    gold: [https://medlineplus.gov/transientischemicattack.html]
+    tag: lay
+  - q: What is a slipped disc in the back?
+    gold: [https://medlineplus.gov/herniateddisk.html]
+    tag: lay
+  - q: What does a blood clot in the leg feel like?
+    gold: [https://medlineplus.gov/deepveinthrombosis.html, https://medlineplus.gov/bloodclots.html]
+    tag: lay
+  - q: What happens when a blood clot travels to the lungs?
+    gold: [https://medlineplus.gov/pulmonaryembolism.html]
+    tag: lay
+  - q: Why do people pass out suddenly?
+    gold: [https://medlineplus.gov/fainting.html]
+    tag: lay
+  - q: What is the stomach flu?
+    gold: [https://medlineplus.gov/gastroenteritis.html, https://medlineplus.gov/norovirusinfections.html]
+    tag: lay
+  - q: What causes holes in your teeth?
+    gold: [https://medlineplus.gov/toothdecay.html]
+    tag: lay
+  - q: What is high sugar during pregnancy?
+    gold: [https://medlineplus.gov/diabetesandpregnancy.html]
+    tag: lay
+  - q: What is iron-poor blood?
+    gold: [https://medlineplus.gov/anemia.html]
+    tag: lay
+  - q: What are the warning signs of a brain attack?
+    gold: [https://medlineplus.gov/stroke.html]
+    tag: lay
+  - q: Why do I feel sick in the car?
+    gold: [https://medlineplus.gov/motionsickness.html]
+    tag: lay
+
+  # --- British spellings ---------------------------------------------------------------------
+  - q: What are the symptoms of iron deficiency anaemia?
+    gold: [https://medlineplus.gov/anemia.html]
+    tag: british
+  - q: What is coeliac disease?
+    gold: [https://medlineplus.gov/celiacdisease.html]
+    tag: british
+  - q: How is haemophilia inherited?
+    gold: [https://medlineplus.gov/hemophilia.html]
+    tag: british
+  - q: What causes diarrhoea?
+    gold: [https://medlineplus.gov/diarrhea.html]
+    tag: british
+  - q: What is gastro-oesophageal reflux disease?
+    gold: [https://medlineplus.gov/gerd.html]
+    tag: british
+  - q: What is glandular fever?
+    gold: [https://medlineplus.gov/infectiousmononucleosis.html]
+    tag: british
+  - q: What is childhood leukaemia?
+    gold: [https://medlineplus.gov/childhoodleukemia.html]
+    tag: british
+  - q: What are haemorrhoids?
+    gold: [https://medlineplus.gov/hemorrhoids.html]
+    tag: british
+
+  # --- misspellings --------------------------------------------------------------------------
+  - q: What are the symptons of diabetis?
+    gold: [https://medlineplus.gov/diabetes.html]
+    tag: misspelling
+  - q: What are early signs of alzheimers?
+    gold: [https://medlineplus.gov/alzheimersdisease.html]
+    tag: misspelling
+  - q: Is psoraisis contagious?
+    gold: [https://medlineplus.gov/psoriasis.html]
+    tag: misspelling
+  - q: What triggers excema flare ups?
+    gold: [https://medlineplus.gov/eczema.html]
+    tag: misspelling
+  - q: What is a migrane aura?
+    gold: [https://medlineplus.gov/migraine.html]
+    tag: misspelling
+  - q: How long is chicken pox contagious?
+    gold: [https://medlineplus.gov/chickenpox.html]
+    tag: misspelling
+  - q: What are the symptoms of numonia?
+    gold: [https://medlineplus.gov/pneumonia.html]
+    tag: misspelling
+  - q: What is athletes foot?
+    gold: [https://medlineplus.gov/athletesfoot.html]
+    tag: misspelling
