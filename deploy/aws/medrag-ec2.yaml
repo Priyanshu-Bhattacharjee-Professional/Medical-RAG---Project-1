@@ -164,16 +164,6 @@ Resources:
           docker system df
           echo "MedRAG bootstrap complete"
 
-  # Fixed public address, so the URL survives stop/start. (Public IPv4 is billed per hour,
-  # from free-plan credits, also while the instance is stopped.)
-  PublicAddress:
-    Type: AWS::EC2::EIP
-    Properties:
-      Domain: vpc
-      InstanceId: !Ref Instance
-      Tags:
-        - { Key: Name, Value: medrag }
-
   # ------------------------------------------------------------------ cost guardrails
   StopSchedulerRole:
     Type: AWS::IAM::Role
@@ -206,9 +196,11 @@ Resources:
         Input: !Sub '{"InstanceIds": ["${Instance}"]}'
 
 Outputs:
-  UiUrl:
-    Description: Streamlit UI (fixed address). The first boot takes ~30 minutes.
-    Value: !Sub http://${PublicAddress.PublicIp}:8501
+  UiAddress:
+    Description: >
+      The UI is at http://<Public IPv4 address>:8501. The address changes on every start (no
+      Elastic IP, so nothing is billed for it while stopped); this link shows the current one.
+    Value: !Sub https://${AWS::Region}.console.aws.amazon.com/ec2/home?region=${AWS::Region}#InstanceDetails:instanceId=${Instance}
   UiPassword:
     Description: Where to find the UI password (run in ShellAccess).
     Value: sudo grep MEDRAG_UI_PASSWORD /opt/medrag/.env

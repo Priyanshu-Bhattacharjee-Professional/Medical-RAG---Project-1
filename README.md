@@ -97,9 +97,12 @@ auto-stop is part of the template; the Free plan itself has a spend limit, so no
    `https://github.com/Priyanshu-Bhattacharjee-Professional/Medical-RAG---Project-1.git`; set
    `AllowedCidr` to `x.x.x.x/32` if you also want to restrict access to one IP address).
 4. Wait for the first boot (~30 min: Docker images, model download, ingestion and embedding).
-   The stack's **Outputs** tab shows the UI URL (a fixed Elastic IP), a browser-shell link
-   (SSM Session Manager) and the command that prints the generated UI password.
+   The stack's **Outputs** tab links to the instance page (open `http://<Public IPv4>:8501`; the
+   address changes on each start), a browser-shell link (SSM Session Manager) and the command
+   that prints the generated UI password.
 5. Stop the instance when you're done (EC2 → Instance state → Stop); it also stops itself nightly.
+   While stopped only the disk is billed (~$3/month of credits). To pay nothing at all, delete the
+   stack and recreate it later (~30 min).
 
 Useful commands in the browser shell (`cd /opt/medrag`):
 
