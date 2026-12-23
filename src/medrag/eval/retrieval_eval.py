@@ -12,6 +12,7 @@ passage from a gold MedlinePlus page appears in the top k distinct documents.
 from __future__ import annotations
 
 import statistics
+import sys
 import time
 from collections import defaultdict
 from pathlib import Path
@@ -82,7 +83,14 @@ def _metrics(ranks: list[int | None]) -> dict[str, float]:
     }
 
 
-def _evaluate_set(retriever: HybridRetriever, queries: list[Query]) -> tuple[dict, dict, list]:
+def _progress(msg: str) -> None:
+    """Progress on stderr, so a slow or cut-off CI run shows where the time went."""
+    print(f"[retrieval eval] {msg}", file=sys.stderr, flush=True)
+
+
+def _evaluate_set(
+    retriever: HybridRetriever, queries: list[Query], label: str
+) -> tuple[dict, dict, list]:
     """Run every config over one question set. Returns (metrics, hit@5 by group, top scores)."""
     configs: dict[str, dict] = {}
     by_group: dict[str, dict[str, float]] = {}
@@ -98,10 +106,12 @@ def _evaluate_set(retriever: HybridRetriever, queries: list[Query]) -> tuple[dic
             groups[q.group].append(1 if r and r <= 5 else 0)
             if name == PRODUCTION_CONFIG and res.top_score is not None:
                 top_scores.append(res.top_score)
+        elapsed = time.perf_counter() - t0
         configs[name] = {
             **_metrics(ranks),
-            "ms_per_query": round((time.perf_counter() - t0) / max(1, len(queries)) * 1000, 1),
+            "ms_per_query": round(elapsed / max(1, len(queries)) * 1000, 1),
         }
+        _progress(f"{label} / {name}: {len(queries)} questions in {elapsed:.0f} s")
         by_group[name] = {g: round(sum(v) / len(v), 3) for g, v in sorted(groups.items())}
     return configs, by_group, top_scores
 
@@ -115,12 +125,12 @@ def run_retrieval_eval(
     retriever = HybridRetriever(settings)
 
     medquad_cfgs, medquad_groups, positive_top_scores = _evaluate_set(
-        retriever, from_medquad(items)
+        retriever, from_medquad(items), "medquad"
     )
     hard: dict | None = None
     if hard_path:
         hard_queries = load_hard_set(hard_path)
-        hard_cfgs, hard_groups, hard_scores = _evaluate_set(retriever, hard_queries)
+        hard_cfgs, hard_groups, hard_scores = _evaluate_set(retriever, hard_queries, "hard")
         positive_top_scores += hard_scores
         hard = {
             "n_questions": len(hard_queries),
@@ -137,6 +147,7 @@ def run_retrieval_eval(
             res = retriever.retrieve([q], rerank=True)
             if res.top_score is not None:
                 negative_scores.append(res.top_score)
+        _progress(f"unanswerable: {len(negatives)} questions scored")
 
     threshold = settings.min_rerank_score
     calibration = {

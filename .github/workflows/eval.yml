@@ -1,8 +1,10 @@
 # Evaluation on GitHub's runners (free for public repositories), so no AWS server is needed.
 #
 # - Every push/PR that touches retrieval code or eval data: build the knowledge base in a
-#   Postgres + pgvector service, run the retrieval ablation (MedQuAD + hard set) and enforce the
-#   quality gate (evals/quality_gate.yaml).
+#   Postgres + pgvector service, run the retrieval ablation (100 MedQuAD questions + the hard
+#   set) and enforce the quality gate (evals/quality_gate.yaml). About 30-40 minutes: the
+#   reranker takes several seconds per question on a CPU runner.
+# - Manually: choose the number of MedQuAD questions (300 for the full measurement, ~1.5 h).
 # - Manually (Actions -> eval -> Run workflow) with "llm_suites": also run Qwen on Ollama (CPU)
 #   for the safety suite and the end-to-end answer-quality suite. Slow: allow 1-3 hours.
 name: eval
@@ -25,6 +27,10 @@ on:
       - ".github/workflows/eval.yml"
   workflow_dispatch:
     inputs:
+      medquad_questions:
+        description: Number of MedQuAD questions for the retrieval evaluation
+        type: number
+        default: 300
       llm_suites:
         description: Also run the safety and end-to-end suites with Qwen (slow, 1-3 h)
         type: boolean
@@ -47,7 +53,7 @@ env:
 jobs:
   evaluate:
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.llm_suites && 330 || 60 }}
+    timeout-minutes: ${{ inputs.llm_suites && 330 || github.event_name == 'workflow_dispatch' && 150 || 75 }}
     services:
       db:
         image: pgvector/pgvector:pg17
@@ -75,7 +81,7 @@ jobs:
         run: uv run --no-sync medrag refresh
 
       - name: Retrieval evaluation and quality gate
-        run: uv run --no-sync medrag eval retrieval --n 300 --gate evals/quality_gate.yaml
+        run: uv run --no-sync medrag eval retrieval --n ${{ inputs.medquad_questions || 100 }} --gate evals/quality_gate.yaml
 
       - name: Start Ollama and pull the model
         if: ${{ !cancelled() && inputs.llm_suites }}

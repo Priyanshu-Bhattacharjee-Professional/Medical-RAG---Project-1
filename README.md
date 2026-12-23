@@ -84,11 +84,13 @@ calibration (20% of unanswerable questions passed at 0.10).
 ### Evaluation on GitHub Actions
 
 `.github/workflows/eval.yml` builds the full knowledge base in a Postgres + pgvector service on a free
-GitHub runner and runs the retrieval ablation on 300 MedQuAD questions plus the hard set
+GitHub runner and runs the retrieval ablation on 100 MedQuAD questions plus the hard set
 (`evals/hard_questions.yaml`: abbreviations, lay wording, British spellings, misspellings). The build
-fails if the production pipeline drops below the floors in `evals/quality_gate.yaml`. Run it manually
-with **llm_suites** to add the safety suite and LLM-judged answers (Qwen on Ollama, CPU). Results
-appear in the run's summary and as a downloadable artifact.
+fails if the production pipeline drops below the floors in `evals/quality_gate.yaml`. The reranker
+needs several seconds per question on a CPU runner, so a push run takes about 30-40 minutes. Run it
+manually for the full 300 MedQuAD questions (~1.5 h), and tick **llm_suites** to add the safety suite
+and LLM-judged answers (Qwen on Ollama, CPU). Results appear in the run's summary and as a
+downloadable artifact.
 
 ## Run it on AWS (free tier, nothing installed on your computer)
 
