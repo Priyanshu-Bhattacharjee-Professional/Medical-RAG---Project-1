@@ -81,6 +81,7 @@ services:
     image: medrag-ui:local
     environment:
       MEDRAG_API_URL: http://api:8000
+      MEDRAG_UI_PASSWORD: ${MEDRAG_UI_PASSWORD:-}
     ports:
       - "${UI_PORT:-8501}:8501"
     depends_on:

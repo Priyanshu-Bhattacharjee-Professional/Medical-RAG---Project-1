@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import hmac
 import os
 import re
+import time
 
 import httpx
 import streamlit as st
 
 API_URL = os.environ.get("MEDRAG_API_URL", "http://localhost:8000")
 TIMEOUT_S = float(os.environ.get("MEDRAG_UI_TIMEOUT_S", "300"))
+# When set, the UI asks for this password before anything else (public deployments).
+UI_PASSWORD = os.environ.get("MEDRAG_UI_PASSWORD", "")
 
 EXAMPLES = [
     "What are the common symptoms of iron deficiency anaemia?",
@@ -24,6 +28,25 @@ st.caption(
     "General health information grounded in MedlinePlus, with a citation for every statement. "
     "Educational only, not medical advice."
 )
+
+
+def require_password() -> None:
+    """Simple shared-password gate. No-op when MEDRAG_UI_PASSWORD is unset (local use)."""
+    if not UI_PASSWORD or st.session_state.get("authenticated"):
+        return
+    with st.form("login"):
+        attempt = st.text_input("Password", type="password")
+        submitted = st.form_submit_button("Enter")
+    if submitted:
+        if hmac.compare_digest(attempt.encode(), UI_PASSWORD.encode()):
+            st.session_state["authenticated"] = True
+            st.rerun()
+        time.sleep(2)  # slow down guessing
+        st.error("Wrong password.")
+    st.stop()
+
+
+require_password()
 
 
 @st.cache_data(ttl=30)

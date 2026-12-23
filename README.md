@@ -92,13 +92,14 @@ auto-stop is part of the template; the Free plan itself has a spend limit, so no
    Region the console opens in. Turn on MFA on the Builder ID (Profile → Security), and on GitHub if
    you sign in with GitHub. Do **not** "activate advanced features"; it ends the free spend limit.
 2. **Publish this repository** on GitHub (public), so the instance can clone it.
-3. **Find your public IP** (e.g. search "what is my ip"); you will enter it as `x.x.x.x/32`.
-4. In the AWS Console, open **CloudFormation → Create stack → Upload a template file** and choose
-   `deploy/aws/medrag-ec2.yaml`. Fill in `AllowedCidr` (`RepoUrl` defaults to
-   `https://github.com/Priyanshu-Bhattacharjee-Professional/Medical-RAG---Project-1.git`).
-5. Wait for the first boot (~15–25 min: Docker images, model download, ingestion and embedding).
-   The stack's **Outputs** tab shows the UI URL and a browser-shell link (SSM Session Manager).
-6. Stop the instance when you're done (EC2 → Instance state → Stop); it also stops itself nightly.
+3. In the AWS Console, open **CloudFormation → Create stack → Upload a template file** and choose
+   `deploy/aws/medrag-ec2.yaml`. The defaults work (`RepoUrl` points at
+   `https://github.com/Priyanshu-Bhattacharjee-Professional/Medical-RAG---Project-1.git`; set
+   `AllowedCidr` to `x.x.x.x/32` if you also want to restrict access to one IP address).
+4. Wait for the first boot (~30 min: Docker images, model download, ingestion and embedding).
+   The stack's **Outputs** tab shows the UI URL (a fixed Elastic IP), a browser-shell link
+   (SSM Session Manager) and the command that prints the generated UI password.
+5. Stop the instance when you're done (EC2 → Instance state → Stop); it also stops itself nightly.
 
 Useful commands in the browser shell (`cd /opt/medrag`):
 
@@ -135,4 +136,4 @@ uv run ruff check src tests ui && uv run ruff format --check src tests ui
 - The corpus has short summaries (~2.8k characters per topic), not full articles: many specific
   questions (drug doses, statistics) are correctly answered with "not enough evidence".
 - On a CPU-only host a 4B model takes roughly 20–60 s per answer; streaming responses are planned.
-- The UI is served over plain HTTP, restricted to one IP address; HTTPS needs a domain (planned).
+- The UI is served over plain HTTP behind a shared password; HTTPS needs a domain (planned).
