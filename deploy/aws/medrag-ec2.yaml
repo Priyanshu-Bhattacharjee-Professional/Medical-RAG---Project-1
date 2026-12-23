@@ -2,8 +2,9 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: >
   MedRAG on a single free-tier-eligible EC2 instance running Docker Compose
   (Postgres + pgvector, Ollama, FastAPI, Streamlit). No SSH: shell access via SSM Session Manager.
-  Cost guardrail: nightly auto-stop. (No AWS Budgets resource: Free-plan project accounts
-  do not support it and already have a built-in spend limit.)
+  Usage model: create the stack to use MedRAG, delete it when done, so nothing is billed in
+  between. Safety net: the instance (and its disk) is terminated every night. (No AWS Budgets
+  resource: Free-plan project accounts do not support it and already have a spend limit.)
 
 Parameters:
   RepoUrl:
@@ -34,11 +35,13 @@ Parameters:
   LlmModel:
     Type: String
     Default: qwen3.5:4b
-  AutoStopCron:
+  AutoTerminateCron:
     Type: String
     Default: cron(0 23 * * ? *)
-    Description: When to stop the instance every day (saves free-tier credits). Start it again from the console.
-  AutoStopTimezone:
+    Description: >
+      Safety net: when to terminate the instance and delete its disk every day, so a forgotten
+      stack stops costing credits. Afterwards delete the stack and create it again to use MedRAG.
+  AutoTerminateTimezone:
     Type: String
     Default: Europe/Berlin
 
@@ -47,7 +50,7 @@ Resources:
   UiSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupDescription: MedRAG UI (Streamlit) from one address only. No SSH; use SSM Session Manager.
+      GroupDescription: MedRAG UI (Streamlit, password protected). No SSH; use SSM Session Manager.
       SecurityGroupIngress:
         - IpProtocol: tcp
           FromPort: 8501
@@ -165,7 +168,7 @@ Resources:
           echo "MedRAG bootstrap complete"
 
   # ------------------------------------------------------------------ cost guardrails
-  StopSchedulerRole:
+  TerminateSchedulerRole:
     Type: AWS::IAM::Role
     Properties:
       AssumeRolePolicyDocument:
@@ -175,32 +178,30 @@ Resources:
             Principal: { Service: scheduler.amazonaws.com }
             Action: sts:AssumeRole
       Policies:
-        - PolicyName: stop-medrag-instance
+        - PolicyName: terminate-medrag-instance
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
               - Effect: Allow
-                Action: ec2:StopInstances
+                Action: ec2:TerminateInstances
                 Resource: !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${Instance}
 
-  NightlyStop:
+  NightlyTerminate:
     Type: AWS::Scheduler::Schedule
     Properties:
-      Description: Stop the MedRAG instance every night to conserve free-tier credits.
-      ScheduleExpression: !Ref AutoStopCron
-      ScheduleExpressionTimezone: !Ref AutoStopTimezone
+      Description: Terminate the MedRAG instance (disk included) every night so nothing keeps billing.
+      ScheduleExpression: !Ref AutoTerminateCron
+      ScheduleExpressionTimezone: !Ref AutoTerminateTimezone
       FlexibleTimeWindow: { Mode: "OFF" }
       Target:
-        Arn: arn:aws:scheduler:::aws-sdk:ec2:stopInstances
-        RoleArn: !GetAtt StopSchedulerRole.Arn
+        Arn: arn:aws:scheduler:::aws-sdk:ec2:terminateInstances
+        RoleArn: !GetAtt TerminateSchedulerRole.Arn
         Input: !Sub '{"InstanceIds": ["${Instance}"]}'
 
 Outputs:
-  UiAddress:
-    Description: >
-      The UI is at http://<Public IPv4 address>:8501. The address changes on every start (no
-      Elastic IP, so nothing is billed for it while stopped); this link shows the current one.
-    Value: !Sub https://${AWS::Region}.console.aws.amazon.com/ec2/home?region=${AWS::Region}#InstanceDetails:instanceId=${Instance}
+  UiUrl:
+    Description: Streamlit UI (password protected). Ready ~30 minutes after the stack is created.
+    Value: !Sub http://${Instance.PublicIp}:8501
   UiPassword:
     Description: Where to find the UI password (run in ShellAccess).
     Value: sudo grep MEDRAG_UI_PASSWORD /opt/medrag/.env
